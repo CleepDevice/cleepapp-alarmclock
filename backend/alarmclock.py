@@ -1,11 +1,14 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-from datetime import date, timedelta, datetime
+from datetime import date, datetime, timedelta
 from threading import Timer
-from cleep.exception import CommandError
+
 from cleep.common import CATEGORIES
 from cleep.core import CleepModule
+from cleep.exception import CommandError
+
+__all__ = ["Alarmclock"]
 
 
 class Alarmclock(CleepModule):
@@ -13,14 +16,18 @@ class Alarmclock(CleepModule):
     Alarmclock application
     """
 
-    MODULE_LABEL = "Alarm clock"
     MODULE_AUTHOR = "Cleep"
-    MODULE_VERSION = "1.2.0"
+    MODULE_VERSION = "2.0.0"
     MODULE_DEPS = []
     MODULE_DESCRIPTION = "Build your own smart alarm clock"
-    MODULE_LONGDESCRIPTION = "Configure time to wake up everyday"
+    MODULE_LONGDESCRIPTION = (
+        "Configure wake-up times for every day of the week.<br>"
+        "Alarms can skip non-working days, stop after a timeout, and carry "
+        "volume / playlist repeat / shuffle hints for companion apps."
+    )
     MODULE_TAGS = ["wakeup", "music"]
     MODULE_CATEGORY = CATEGORIES.APPLICATION
+    MODULE_COUNTRY = None
     MODULE_URLINFO = "https://github.com/CleepDevice/cleepapp-alarmclock"
     MODULE_URLHELP = None
     MODULE_URLSITE = None
@@ -29,7 +36,6 @@ class Alarmclock(CleepModule):
     MODULE_CONFIG_FILE = "alarmclock.conf"
     DEFAULT_CONFIG = {}
 
-    STORAGE_PATH = "/opt/cleep/modules/Alarmclock"
     WEEKDAYS_MAPPING = {
         0: "mon",
         1: "tue",
@@ -55,8 +61,6 @@ class Alarmclock(CleepModule):
             "date": None,
             "is_non_working_day": False,
         }
-        self.has_audioplayer = False
-        self.audioplayer_uuid = None
         self.stop_timers = {}
         self.__scheduled_alarm_uuids = set()
 
@@ -73,11 +77,7 @@ class Alarmclock(CleepModule):
         """
         self._set_today_is_non_working_day()
         self._set_tomorrow_is_non_working_day()
-
         self._schedule_alarm()
-
-        self.has_audioplayer = self.is_module_loaded("audioplayer")
-        self.logger.info("Audioplayer app installed: %s", self.has_audioplayer)
 
     def on_event(self, event):
         """
@@ -92,13 +92,9 @@ class Alarmclock(CleepModule):
                 self._set_today_is_non_working_day()
                 self._set_tomorrow_is_non_working_day()
 
-            self._trigger_alarm(
-                event["params"], self.WEEKDAYS_MAPPING[event["params"]["weekday"]]
-            )
+            self._trigger_alarm(event["params"], self.WEEKDAYS_MAPPING[event["params"]["weekday"]])
 
-    def add_alarm(
-        self, alarm_time, timeout, days, non_working_days, volume, repeat, shuffle
-    ):
+    def add_alarm(self, alarm_time, timeout, days, non_working_days, volume, repeat, shuffle):
         """
         Add new alarm
 
@@ -210,7 +206,7 @@ class Alarmclock(CleepModule):
         self._check_parameters(
             [
                 {
-                    "name": alarm_uuid,
+                    "name": "alarm_uuid",
                     "type": str,
                     "value": alarm_uuid,
                     "validator": lambda v: self._get_device(v) is not None,
@@ -247,7 +243,7 @@ class Alarmclock(CleepModule):
             alarm_uuid (string): alarm identifier
 
         Returns:
-            bool: True if alarm enabled, True if disabled
+            bool: True if alarm enabled, False if disabled
         """
         self._check_parameters(
             [
@@ -303,10 +299,7 @@ class Alarmclock(CleepModule):
         Returns:
             bool: True if days dict is valid
         """
-        week_days_exists = all(
-            day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-            for day in days.keys()
-        )
+        week_days_exists = all(day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] for day in days.keys())
         at_least_one_day = any(days.values())
         return week_days_exists and at_least_one_day
 
@@ -317,7 +310,8 @@ class Alarmclock(CleepModule):
         try:
             resp = self.send_command("is_today_non_working_day", "parameters")
             if resp.error:
-                raise Exception(resp.message)
+                self.logger.error("Unable to know if today is a non working day: %s", resp.message)
+                return
             self.today_is_non_working_day = resp.data
         except Exception:
             self.logger.exception("Unable to know if today is a non working day")
@@ -334,7 +328,8 @@ class Alarmclock(CleepModule):
                 {"day": self.tomorrow["date"].isoformat()},
             )
             if resp.error:
-                raise Exception(resp.message)
+                self.logger.error("Unable to know if tomorrow is a non working day: %s", resp.message)
+                return
             self.tomorrow["is_non_working_day"] = resp.data
         except Exception:
             self.logger.exception("Unable to know if tomorrow is a non working day")
@@ -350,22 +345,15 @@ class Alarmclock(CleepModule):
         alarms = self.get_module_devices()
         for alarm_uuid, alarm in alarms.items():
             if not alarm["nonWorkingDays"] and self.today_is_non_working_day:
-                self.logger.debug(
-                    "Alarm %s: dropped because non working days", alarm_uuid
-                )
+                self.logger.debug("Alarm %s: dropped because non working days", alarm_uuid)
                 continue
             if not alarm["enabled"]:
                 self.logger.debug("Alarm %s: dropped because disabled", alarm_uuid)
                 continue
             if not alarm["days"][weekday]:
-                self.logger.debug(
-                    "Alarm %s: dropped because disabled for this weekday", alarm_uuid
-                )
+                self.logger.debug("Alarm %s: dropped because disabled for this weekday", alarm_uuid)
                 continue
-            if (
-                alarm["time"]["hour"] != current_time["hour"]
-                or alarm["time"]["minute"] != current_time["minute"]
-            ):
+            if alarm["time"]["hour"] != current_time["hour"] or alarm["time"]["minute"] != current_time["minute"]:
                 self.logger.debug("Alarm %s: dropped because no alarm time", alarm_uuid)
                 continue
 
@@ -382,9 +370,7 @@ class Alarmclock(CleepModule):
             )
             self._schedule_alarm()
 
-            self.stop_timers[alarm_uuid] = Timer(
-                alarm["timeout"] * 60, self._stop_alarm, [alarm_uuid]
-            )
+            self.stop_timers[alarm_uuid] = Timer(alarm["timeout"] * 60, self._stop_alarm, [alarm_uuid])
             self.logger.info("Trigger alarm %s", alarm_uuid)
             self.stop_timers[alarm_uuid].start()
 
@@ -403,9 +389,7 @@ class Alarmclock(CleepModule):
 
         alarm = self._get_device(alarm_uuid)
         if not alarm:
-            self.logger.warning(
-                'Unable to stop alarm "%s": device not found', alarm_uuid
-            )
+            self.logger.warning('Unable to stop alarm "%s": device not found', alarm_uuid)
             return
 
         self.alarm_stopped_event.send(
@@ -424,9 +408,7 @@ class Alarmclock(CleepModule):
         Schedule alarm for today
         """
         now = datetime.now()
-        tomorrow_weekday_literal = self.WEEKDAYS_MAPPING[
-            self.tomorrow["date"].weekday()
-        ]
+        tomorrow_weekday_literal = self.WEEKDAYS_MAPPING[self.tomorrow["date"].weekday()]
         today_weekday_literal = self.WEEKDAYS_MAPPING[now.weekday()]
         alarms = self.get_module_devices()
 
@@ -464,10 +446,7 @@ class Alarmclock(CleepModule):
             if not alarm["enabled"]:
                 continue
 
-            if (
-                alarm["days"][tomorrow_weekday_literal]
-                and alarm_uuid not in self.__scheduled_alarm_uuids
-            ):
+            if alarm["days"][tomorrow_weekday_literal] and alarm_uuid not in self.__scheduled_alarm_uuids:
                 self.__scheduled_alarm_uuids.add(alarm_uuid)
                 self.alarm_scheduled_event.send(
                     params={

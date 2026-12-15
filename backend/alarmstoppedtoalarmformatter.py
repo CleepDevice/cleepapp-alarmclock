@@ -16,9 +16,7 @@ class AlarmStoppedToAlarmFormatter(ProfileFormatter):
         Args:
             params (dict): formatter parameters
         """
-        ProfileFormatter.__init__(
-            self, params, "alarmclock.alarm.stopped", AlarmProfile()
-        )
+        ProfileFormatter.__init__(self, params, "alarmclock.alarm.stopped", AlarmProfile())
 
     def _fill_profile(self, event_params, profile):
         """
@@ -31,10 +29,6 @@ class AlarmStoppedToAlarmFormatter(ProfileFormatter):
         profile.minute = event_params["minute"]
         profile.timeout = event_params["timeout"]
         profile.volume = event_params["volume"]
-        profile.status = (
-            profile.STATUS_SNOOZED
-            if event_params["snoozed"]
-            else profile.STATUS_STOPPED
-        )
+        profile.status = profile.STATUS_SNOOZED if event_params["snoozed"] else profile.STATUS_STOPPED
 
         return profile

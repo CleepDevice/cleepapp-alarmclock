@@ -17,9 +17,7 @@ class AlarmScheduledToAlarmFormatter(ProfileFormatter):
         Args:
             params (dict): formatter parameters
         """
-        ProfileFormatter.__init__(
-            self, params, "alarmclock.alarm.scheduled", AlarmProfile()
-        )
+        ProfileFormatter.__init__(self, params, "alarmclock.alarm.scheduled", AlarmProfile())
 
     def _fill_profile(self, event_params, profile):
         """

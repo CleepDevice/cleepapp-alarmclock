@@ -1,12 +1,11 @@
 /**
  * Alarmclock config component
  * Handle alarmclock application configuration
- * If your application doesn't need configuration page, delete this file and its references into desc.json
  */
 angular
 .module('Cleep')
-.directive('alarmclockConfigComponent', ['$rootScope', 'cleepService', 'toastService', 'alarmclockService', '$location', '$filter',
-function($rootScope, cleepService, toastService, alarmclockService, $location, $filter) {
+.directive('alarmclockConfigComponent', ['$rootScope', 'cleepService', 'toastService', 'alarmclockService', '$filter',
+function($rootScope, cleepService, toastService, alarmclockService, $filter) {
 
     var alarmclockConfigController = function($scope) {
         var self = this;
@@ -47,12 +46,23 @@ function($rootScope, cleepService, toastService, alarmclockService, $location, $
                 sun: self.selectedDays.indexOf('sun') !== -1,
             };
 
-            alarmclockService.addAlarm(self.time.getHours(), self.time.getMinutes(), self.timeout, days, self.nonWorkingDays, self.volume, self.playlistRepeat, self.playlistShuffle)
-                .then(resp => {
-                    toastService.success('Alarm added');
-                    cleepService.reloadDevices();
-                    self.clearForm();
-                });
+            alarmclockService.addAlarm(
+                self.time.getHours(),
+                self.time.getMinutes(),
+                self.timeout,
+                days,
+                self.nonWorkingDays,
+                self.volume,
+                self.playlistRepeat,
+                self.playlistShuffle
+            ).then(function(resp) {
+                if (resp && resp.error) {
+                    return;
+                }
+                toastService.success('Alarm added');
+                cleepService.reloadDevices();
+                self.clearForm();
+            });
         };
 
         self.clearForm = function() {
@@ -71,7 +81,10 @@ function($rootScope, cleepService, toastService, alarmclockService, $location, $
 
         self.__removeAlarm = function(alarmUuid, showToast) {
             alarmclockService.removeAlarm(alarmUuid)
-                .then(resp => {
+                .then(function(resp) {
+                    if (resp && resp.error) {
+                        return;
+                    }
                     if (showToast) {
                         toastService.success('Alarm deleted');
                     }
@@ -101,7 +114,10 @@ function($rootScope, cleepService, toastService, alarmclockService, $location, $
 
         self.toggleAlarm = function(device) {
             alarmclockService.toggleAlarm(device.uuid)
-                .then(resp => {
+                .then(function(resp) {
+                    if (resp && resp.error) {
+                        return;
+                    }
                     var message = resp.data ? 'Alarm enabled' : 'Alarm disabled';
                     toastService.success(message);
                     cleepService.reloadDevices();
@@ -110,29 +126,36 @@ function($rootScope, cleepService, toastService, alarmclockService, $location, $
 
         self.toggleAllDays = function() {
             if (self.selectedDays.length) {
-                while (self.selectedDays.length > 0) self.selectedDays.pop();
+                while (self.selectedDays.length > 0) {
+                    self.selectedDays.pop();
+                }
             } else {
-                self.days.forEach(day => self.selectedDays.push(day.val));
+                self.days.forEach(function(day) {
+                    self.selectedDays.push(day.value);
+                });
             }
         };
 
         $rootScope.$watch(
-            () => cleepService.modules['alarmclock'].config,
-            (newConfig) => {
-                if(newConfig && Object.keys(newConfig).length) {
-                    //cleepService.syncVar(self.config, newConfig);
-                    self.config = newConfig;
-                }
+            function() {
+                return cleepService.modules['alarmclock'].config;
             },
+            function(newConfig) {
+                if (newConfig && Object.keys(newConfig).length) {
+                    Object.assign(self.config, newConfig);
+                }
+            }
         );
 
         $rootScope.$watchCollection(
-            () => cleepService.devices,
-            (newDevices) => {
+            function() {
+                return cleepService.devices;
+            },
+            function() {
                 self.devices = cleepService.getModuleDevices('alarmclock');
 
                 const devicesList = [];
-                for (const [index, device] of self.devices.entries()) {
+                for (const device of self.devices) {
                     const time = $filter('padzero')(device.time.hour) + ':' + $filter('padzero')(device.time.minute);
                     const repeat = device.repeat ? 'on' : 'off';
                     const shuffle = device.shuffle ? 'on' : 'off';
@@ -142,7 +165,9 @@ function($rootScope, cleepService, toastService, alarmclockService, $location, $
                         icon: device.enabled ? 'alarm-check' : 'alarm-off',
                         iconStyle: device.enabled ? '' : 'md-accent',
                         title: 'Start at ' + time + ' on ' + $filter('hrDays')(device.days),
-                        subtitle: 'Timeout after ' + device.timeout + ' mins, volume at ' + device.volume  + '%, repeat ' + repeat + ', shuffle ' + shuffle + ', ' + nonWorkingDays + ' on non-working days',
+                        subtitle: 'Timeout after ' + device.timeout + ' mins, volume at ' + device.volume
+                            + '%, repeat ' + repeat + ', shuffle ' + shuffle + ', '
+                            + nonWorkingDays + ' on non-working days',
                         clicks: [
                             {
                                 icon: 'pencil',
@@ -173,7 +198,7 @@ function($rootScope, cleepService, toastService, alarmclockService, $location, $
                     });
                 }
                 self.devicesList = devicesList;
-            },
+            }
         );
     };
 

@@ -1,27 +1,28 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-from cleep.libs.tests import session
-import unittest
-import logging
 import datetime
+import logging
+import unittest
+from unittest.mock import MagicMock, Mock, patch
 
-from backend.alarmclock import Alarmclock
-from backend.alarmclockalarmtriggeredevent import AlarmclockAlarmTriggeredEvent
-from backend.alarmclockalarmscheduledevent import AlarmclockAlarmScheduledEvent
-from backend.alarmclockalarmunscheduledevent import AlarmclockAlarmUnscheduledEvent
-from backend.alarmclockalarmstoppedevent import AlarmclockAlarmStoppedEvent
-from backend.alarmscheduledtoalarmformatter import AlarmScheduledToAlarmFormatter
-from backend.alarmunscheduledtoalarmformatter import AlarmUnscheduledToAlarmFormatter
-from backend.alarmtriggeredtoalarmformatter import AlarmTriggeredToAlarmFormatter
-from backend.alarmstoppedtoalarmformatter import AlarmStoppedToAlarmFormatter
 from cleep.exception import (
+    CommandError,
     InvalidParameter,
     MissingParameter,
-    CommandError,
     Unauthorized,
 )
-from unittest.mock import Mock, patch, MagicMock
+from cleep.libs.tests import session
 from cleep.libs.tests.common import get_log_level
+
+from backend.alarmclock import Alarmclock
+from backend.alarmclockalarmscheduledevent import AlarmclockAlarmScheduledEvent
+from backend.alarmclockalarmstoppedevent import AlarmclockAlarmStoppedEvent
+from backend.alarmclockalarmtriggeredevent import AlarmclockAlarmTriggeredEvent
+from backend.alarmclockalarmunscheduledevent import AlarmclockAlarmUnscheduledEvent
+from backend.alarmscheduledtoalarmformatter import AlarmScheduledToAlarmFormatter
+from backend.alarmstoppedtoalarmformatter import AlarmStoppedToAlarmFormatter
+from backend.alarmtriggeredtoalarmformatter import AlarmTriggeredToAlarmFormatter
+from backend.alarmunscheduledtoalarmformatter import AlarmUnscheduledToAlarmFormatter
 
 LOG_LEVEL = get_log_level()
 
@@ -30,7 +31,7 @@ class TestsAlarmclock(unittest.TestCase):
     def setUp(self):
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
         self.session = session.TestSession(self)
 
@@ -50,25 +51,12 @@ class TestsAlarmclock(unittest.TestCase):
     def test__on_start(self):
         self.init(False, mock_fn=True, mock_on_start=False)
         self.module._schedule_alarm = Mock()
-        self.module.is_module_loaded = Mock(return_value=True)
 
         self.session.start_module(self.module)
 
         self.module._set_today_is_non_working_day.assert_called()
         self.module._set_tomorrow_is_non_working_day.assert_called()
         self.module._schedule_alarm.assert_called()
-        self.assertTrue(self.module.has_audioplayer)
-
-    def test__on_start_no_audioplayer(self):
-        self.init(False, mock_fn=True, mock_on_start=False)
-        self.module._set_today_is_non_working_day = Mock()
-        self.module._set_tomorrow_is_non_working_day = Mock()
-        self.module._schedule_alarm = Mock()
-        self.module.is_module_loaded = Mock(return_value=False)
-
-        self.session.start_module(self.module)
-
-        self.assertFalse(self.module.has_audioplayer)
 
     def test_on_event_unhandled_event(self):
         self.init()
@@ -207,33 +195,23 @@ class TestsAlarmclock(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.add_alarm({}, 10, days, False, 50, False, False)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "alarm_time" is invalid (specified="{}")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "alarm_time" is invalid (specified="{}")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.add_alarm(
-                {"hour": 1, "minutes": 1}, 10, days, False, 50, False, False
-            )
+            self.module.add_alarm({"hour": 1, "minutes": 1}, 10, days, False, 50, False, False)
         self.assertEqual(
             str(cm.exception),
             "Parameter \"alarm_time\" is invalid (specified=\"{'hour': 1, 'minutes': 1}\")",
         )
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.add_alarm(
-                {"hour": 1, "minutes": "1"}, 10, days, False, 50, False, False
-            )
+            self.module.add_alarm({"hour": 1, "minutes": "1"}, 10, days, False, 50, False, False)
         self.assertEqual(
             str(cm.exception),
             "Parameter \"alarm_time\" is invalid (specified=\"{'hour': 1, 'minutes': '1'}\")",
         )
 
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.add_alarm(
-                time_, 10, {"mon": True, "other": True}, False, 50, False, False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "days" is invalid or no day is selected'
-        )
+            self.module.add_alarm(time_, 10, {"mon": True, "other": True}, False, 50, False, False)
+        self.assertEqual(str(cm.exception), 'Parameter "days" is invalid or no day is selected')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.add_alarm(
                 time_,
@@ -252,9 +230,7 @@ class TestsAlarmclock(unittest.TestCase):
                 False,
                 False,
             )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "days" is invalid or no day is selected'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "days" is invalid or no day is selected')
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.add_alarm(time_, -2, days, False, 50, False, False)
@@ -404,9 +380,7 @@ class TestsAlarmclock(unittest.TestCase):
 
     def test__set_today_is_non_working_day(self):
         self.init(start=False, mock_fn=False)
-        is_today_non_working_day_mock = self.session.make_mock_command(
-            "is_today_non_working_day", True
-        )
+        is_today_non_working_day_mock = self.session.make_mock_command("is_today_non_working_day", True)
         self.session.add_mock_command(is_today_non_working_day_mock)
         self.module._set_tomorrow_is_non_working_day = Mock()
         self.session.start_module(self.module)
@@ -414,15 +388,11 @@ class TestsAlarmclock(unittest.TestCase):
         self.module._set_today_is_non_working_day()
 
         self.assertTrue(self.module.today_is_non_working_day)
-        self.session.assert_command_called_with(
-            "is_today_non_working_day", None, to="parameters"
-        )
+        self.session.assert_command_called_with("is_today_non_working_day", None, to="parameters")
 
     def test__set_today_is_non_working_day_failed(self):
         self.init(start=False, mock_fn=False)
-        is_today_non_working_day_mock = self.session.make_mock_command(
-            "is_today_non_working_day", True, fail=True
-        )
+        is_today_non_working_day_mock = self.session.make_mock_command("is_today_non_working_day", True, fail=True)
         self.session.add_mock_command(is_today_non_working_day_mock)
         self.module._set_tomorrow_is_non_working_day = Mock()
         self.session.start_module(self.module)
@@ -430,7 +400,18 @@ class TestsAlarmclock(unittest.TestCase):
 
         try:
             self.module._set_today_is_non_working_day()
-        except:
+        except Exception:
+            self.fail("_set_today_is_non_working_day should not raise exception")
+
+    def test__set_today_is_non_working_day_exception(self):
+        self.init(start=False, mock_fn=False)
+        self.module._set_tomorrow_is_non_working_day = Mock()
+        self.session.start_module(self.module)
+        self.module.send_command = Mock(side_effect=RuntimeError("bus down"))
+
+        try:
+            self.module._set_today_is_non_working_day()
+        except Exception:
             self.fail("_set_today_is_non_working_day should not raise exception")
 
     @patch("backend.alarmclock.date")
@@ -440,9 +421,7 @@ class TestsAlarmclock(unittest.TestCase):
         self.init(start=False, mock_fn=False)
         is_module_loaded = self.session.make_mock_command("is_module_loaded", True)
         self.session.add_mock_command(is_module_loaded)
-        is_non_working_day_mock = self.session.make_mock_command(
-            "is_non_working_day", True
-        )
+        is_non_working_day_mock = self.session.make_mock_command("is_non_working_day", True)
         self.session.add_mock_command(is_non_working_day_mock)
         self.module._set_today_is_non_working_day = Mock()
         self.session.start_module(self.module)
@@ -451,9 +430,7 @@ class TestsAlarmclock(unittest.TestCase):
 
         self.assertTrue(self.module.tomorrow["is_non_working_day"])
         self.assertEqual(self.module.tomorrow["date"], datetime.date(2021, 12, 16))
-        self.session.assert_command_called_with(
-            "is_non_working_day", {"day": "2021-12-16"}, to="parameters"
-        )
+        self.session.assert_command_called_with("is_non_working_day", {"day": "2021-12-16"}, to="parameters")
 
     @patch("backend.alarmclock.date")
     def test__set_tomorrow_is_non_working_day_failed(self, date_mock):
@@ -462,16 +439,28 @@ class TestsAlarmclock(unittest.TestCase):
         self.init(start=False, mock_fn=False)
         is_module_loaded = self.session.make_mock_command("is_module_loaded", True)
         self.session.add_mock_command(is_module_loaded)
-        is_non_working_day_mock = self.session.make_mock_command(
-            "is_non_working_day", True, fail=True
-        )
+        is_non_working_day_mock = self.session.make_mock_command("is_non_working_day", True, fail=True)
         self.session.add_mock_command(is_non_working_day_mock)
         self.module._set_today_is_non_working_day = Mock()
         self.session.start_module(self.module)
 
         try:
             self.module._set_tomorrow_is_non_working_day()
-        except:
+        except Exception:
+            self.fail("_set_tomorrow_is_non_working_day should not raise exception")
+
+    @patch("backend.alarmclock.date")
+    def test__set_tomorrow_is_non_working_day_exception(self, date_mock):
+        today = datetime.date(2021, 12, 15)
+        date_mock.today.return_value = today
+        self.init(start=False, mock_fn=False)
+        self.module._set_today_is_non_working_day = Mock()
+        self.session.start_module(self.module)
+        self.module.send_command = Mock(side_effect=RuntimeError("bus down"))
+
+        try:
+            self.module._set_tomorrow_is_non_working_day()
+        except Exception:
             self.fail("_set_tomorrow_is_non_working_day should not raise exception")
 
     @patch("backend.alarmclock.Timer")
@@ -1156,12 +1145,10 @@ class TestsAlarmScheduledToAlarmFormatter(unittest.TestCase):
     def setUp(self):
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
         events_broker = Mock()
-        self.formatter = AlarmScheduledToAlarmFormatter(
-            {"events_broker": events_broker}
-        )
+        self.formatter = AlarmScheduledToAlarmFormatter({"events_broker": events_broker})
 
     def test_fill_profile(self):
         event_params = {
@@ -1189,12 +1176,10 @@ class TestsAlarmUnscheduledToAlarmFormatter(unittest.TestCase):
     def setUp(self):
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
         events_broker = Mock()
-        self.formatter = AlarmUnscheduledToAlarmFormatter(
-            {"events_broker": events_broker}
-        )
+        self.formatter = AlarmUnscheduledToAlarmFormatter({"events_broker": events_broker})
 
     def test_fill_profile(self):
         event_params = {
@@ -1222,12 +1207,10 @@ class TestsAlarmTriggeredToAlarmFormatter(unittest.TestCase):
     def setUp(self):
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
         events_broker = Mock()
-        self.formatter = AlarmTriggeredToAlarmFormatter(
-            {"events_broker": events_broker}
-        )
+        self.formatter = AlarmTriggeredToAlarmFormatter({"events_broker": events_broker})
 
     def test_fill_profile(self):
         event_params = {
@@ -1253,7 +1236,7 @@ class TestsAlarmStoppedToAlarmFormatter(unittest.TestCase):
     def setUp(self):
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
         events_broker = Mock()
         self.formatter = AlarmStoppedToAlarmFormatter({"events_broker": events_broker})

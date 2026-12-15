@@ -16,9 +16,7 @@ class AlarmTriggeredToAlarmFormatter(ProfileFormatter):
         Args:
             params (dict): formatter parameters
         """
-        ProfileFormatter.__init__(
-            self, params, "alarmclock.alarm.triggered", AlarmProfile()
-        )
+        ProfileFormatter.__init__(self, params, "alarmclock.alarm.triggered", AlarmProfile())
 
     def _fill_profile(self, event_params, profile):
         """
